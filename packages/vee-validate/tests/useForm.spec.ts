@@ -406,6 +406,35 @@ describe('useForm()', () => {
     expect(form.meta.value.valid).toBe(false);
   });
 
+  test('hoists a nested error only to a field it sits within, never to one whose name merely starts its path', async () => {
+    let form!: FormContext<any>;
+    mountWithHoc({
+      setup() {
+        form = useForm({
+          validationSchema: z.object({
+            pat: z.string(),
+            patients: z.object({
+              count: z.number().min(1, REQUIRED_MESSAGE),
+            }),
+          }),
+          validateOnMount: true,
+          initialValues: { pat: 'filled', patients: { count: 0 } },
+        });
+
+        useField('pat');
+
+        return {};
+      },
+      template: `
+      <div></div>
+    `,
+    });
+
+    await flushPromises();
+    expect(form.errors.value.pat).toBe(undefined);
+    expect(form.meta.value.valid).toBe(false);
+  });
+
   test('clears a nested error once the field it is hoisted to becomes valid', async () => {
     let form!: FormContext<any>;
     const showField = ref(false);

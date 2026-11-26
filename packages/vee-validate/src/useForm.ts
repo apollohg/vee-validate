@@ -94,6 +94,11 @@ let FORM_COUNTER = 0;
 
 const PRIVATE_PATH_STATE_KEYS: (keyof PathState)[] = ['bails', 'fieldsCount', 'id', 'multiple', 'type', 'validate'];
 
+/** `path` is `ancestor` itself, or a property or array entry below it. */
+function isPathWithin(path: string, ancestor: string) {
+  return path === ancestor || path.startsWith(`${ancestor}.`) || path.startsWith(`${ancestor}[`);
+}
+
 function castSchemaValues<TValues extends GenericObject>(schema: unknown, values: TValues): TValues {
   if (!isCastableSchema(schema)) {
     return values;
@@ -497,7 +502,7 @@ export function useForm<
   }
 
   function findHoistedPath(path: Path<TValues>) {
-    const candidates = pathStates.value.filter(state => path.startsWith(toValue(state.path)));
+    const candidates = pathStates.value.filter(state => isPathWithin(path, toValue(state.path)));
 
     return candidates.reduce(
       (bestCandidate, candidate) => {
@@ -659,8 +664,7 @@ export function useForm<
   }
 
   function isUnrenderedPathValidated(path: string) {
-    const isAtOrBelow = (candidate: string) =>
-      candidate === path || candidate.startsWith(`${path}.`) || candidate.startsWith(`${path}[`);
+    const isAtOrBelow = (candidate: string) => isPathWithin(candidate, path);
 
     return (
       [...validatedPaths].some(isAtOrBelow) ||
