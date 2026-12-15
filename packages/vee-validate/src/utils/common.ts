@@ -93,6 +93,31 @@ export function setInPath(object: NestedRecord, path: string, value: unknown): v
   }
 }
 
+/**
+ * Whether a path goes through an array row the object does not have, so setting it would add the row
+ */
+export function isMissingArrayRow(object: NestedRecord, path: string): boolean {
+  if (isNotNestedPath(path)) {
+    return false;
+  }
+
+  const keys = path.split(/\.|\[(\d+)\]/).filter(Boolean);
+  let acc: unknown = object;
+  for (const key of keys) {
+    if (Array.isArray(acc) && isIndex(key) && !(key in acc)) {
+      return true;
+    }
+
+    if (!isContainerValue(acc) || !(key in acc)) {
+      return false;
+    }
+
+    acc = (acc as Record<string, unknown>)[key];
+  }
+
+  return false;
+}
+
 function unset(object: Record<string, unknown> | unknown[], key: string | number) {
   if (Array.isArray(object) && isIndex(key)) {
     object.splice(Number(key), 1);

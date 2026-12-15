@@ -1,5 +1,5 @@
 import { useForm, useFieldArray, FieldEntry, FormContext, FieldArrayContext, useField } from '@/vee-validate';
-import { defineComponent, nextTick, onMounted, ref, Ref } from 'vue';
+import { defineComponent, nextTick, onMounted, ref, Ref, watch } from 'vue';
 import * as z from 'zod';
 import * as yup from 'yup';
 import { mountWithHoc, flushPromises, setValue } from './helpers';
@@ -941,5 +941,86 @@ describe('field array rows without fields of their own', () => {
       afterValidate: { errors: { 'rows[0].name': REQUIRED_MESSAGE }, valid: false },
       afterReset: { errors: {}, valid: false },
     });
+  });
+});
+
+describe('resetting a form whose array is shorter than the rows it has had', () => {
+  async function mountRows(count: number) {
+    let form!: FormContext<any>;
+    let arr!: FieldArrayContext;
+    const seen: (string | undefined)[][] = [];
+
+    mountWithHoc({
+      setup() {
+        form = useForm({ initialValues: { rows: [{ name: 'initial' }] } });
+        arr = useFieldArray('rows');
+        // Reads every row as soon as one changes, as a computed total watched with `flush: 'sync'` does.
+        watch(
+          () => Array.from(form.values.rows as { name?: string }[], row => row?.name),
+          names => seen.push(names),
+          { flush: 'sync' },
+        );
+
+        return {};
+      },
+      template: '<div></div>',
+    });
+
+    await flushPromises();
+    form.setValues({ rows: Array.from({ length: count }, (_, i) => ({ name: `row ${i}` })) }, false);
+    // Fields bound by index, which no component unmounts once their row is gone.
+    Array.from({ length: count }, (_, i) => form.defineField(`rows[${i}].name`));
+    await flushPromises();
+
+    return { form, arr, seen };
+  }
+
+  test.each([
+    ['the middle', [1, 1, 1, 1]],
+    ['the start', [0, 0, 0, 0]],
+    ['the end', [4, 3, 2, 1]],
+  ])('shows no row the array does not have after rows are removed from %s', async (_, removals) => {
+    const { form, arr, seen } = await mountRows(5);
+
+    for (const idx of removals) {
+      arr.remove(idx);
+      await flushPromises();
+    }
+
+    seen.length = 0;
+    form.resetForm({ values: { rows: [{ name: 'saved' }] } });
+
+    expect(seen.filter(names => names.length > 1)).toEqual([]);
+    expect(form.values.rows).toEqual([{ name: 'saved' }]);
+    await flushPromises();
+    expect(arr.fields.value.map(field => field.value)).toEqual([{ name: 'saved' }]);
+  });
+
+  test('shows no row the array does not have when an earlier reset already shortened the array', async () => {
+    const { form, seen } = await mountRows(5);
+
+    form.resetForm({ values: { rows: [{ name: 'first save' }] } });
+    await flushPromises();
+
+    seen.length = 0;
+    form.resetForm({ values: { rows: [{ name: 'second save' }] } });
+
+    expect(seen.filter(names => names.length > 1)).toEqual([]);
+    expect(form.values.rows).toEqual([{ name: 'second save' }]);
+  });
+
+  test('still fills the rows a longer reset brings back', async () => {
+    const { form, arr, seen } = await mountRows(3);
+
+    arr.remove(0);
+    arr.remove(0);
+    await flushPromises();
+    const rows = [{ name: 'a' }, { name: 'b' }, { name: 'c' }];
+
+    seen.length = 0;
+    form.resetForm({ values: { rows } });
+
+    expect(seen.filter(names => names.includes(undefined))).toEqual([]);
+    expect(form.values.rows).toEqual(rows);
   });
 });
