@@ -52,6 +52,7 @@ import {
 import {
   getFromPath,
   getValuePaths,
+  isMissingArrayRow,
   keysOf,
   setInPath,
   unsetPath,
@@ -899,7 +900,10 @@ export function useForm<
       state.validated = false;
       state.touched = resetState?.touched?.[toValue(state.path) as Path<TValues>] || false;
 
-      setFieldValue(toValue(state.path) as Path<TValues>, getFromPath(newValues, toValue(state.path)), false);
+      // A removed row's field must not add the row back; `setValues` below sets the rows the reset brings.
+      if (!isMissingArrayRow(formValues, toValue(state.path))) {
+        setFieldValue(toValue(state.path) as Path<TValues>, getFromPath(newValues, toValue(state.path)), false);
+      }
       setFieldError(toValue(state.path) as Path<TValues>, undefined);
     });
 
